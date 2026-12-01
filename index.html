@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star Catcher — built from one prompt</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b1026;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
+  #wrap{position:relative;width:100vw;height:100vh}
+  canvas{display:block;width:100vw;height:100vh}
+  #hud{position:absolute;top:12px;left:0;right:0;display:flex;justify-content:space-between;padding:0 18px;font-size:22px;font-weight:700;text-shadow:0 2px 8px #000}
+  #msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:rgba(11,16,38,.55)}
+  #msg h1{font-size:52px;margin:0 0 8px;color:#ffd166}
+  #msg p{font-size:20px;margin:6px 0;max-width:640px}
+  #msg button{font-size:22px;padding:14px 28px;border:0;border-radius:999px;background:#c41c83;color:#fff;cursor:pointer;margin-top:14px}
+  #hint{position:absolute;bottom:12px;left:0;right:0;text-align:center;opacity:.85;font-size:16px}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <div id="hud"><span>⭐ Score: <span id="score">0</span></span><span>⏱ <span id="time">60</span>s</span><span>❤️ <span id="lives">3</span></span></div>
+  <div id="msg">
+    <h1>⭐ STAR CATCHER</h1>
+    <p>Move the basket with ← → , mouse or touch.<br>Catch stars. Dodge the rocks. 60 seconds.</p>
+    <p>Built from one prompt by an AI agent.</p>
+    <button onclick="startGame()">▶ Play</button>
+  </div>
+  <div id="hint">← → / mouse / touch to move &nbsp;•&nbsp; ⭐ +10 &nbsp;•&nbsp; 🪨 −1 life</div>
+</div>
+<script>
+const c = document.getElementById('game'), ctx = c.getContext('2d');
+function resize(){ c.width = innerWidth; c.height = innerHeight; }
+addEventListener('resize', resize); resize();
+let basket = {x: innerWidth/2, w: 130, h: 22};
+let items = [], score = 0, lives = 3, timeLeft = 60, playing = false, last = 0, spawnT = 0;
+function startGame(){
+  score = 0; lives = 3; timeLeft = 60; items = []; playing = true;
+  document.getElementById('msg').style.display = 'none';
+  document.getElementById('score').textContent = 0;
+  document.getElementById('lives').textContent = 3;
+  const t0 = Date.now();
+  const iv = setInterval(()=>{
+    timeLeft = 60 - Math.floor((Date.now()-t0)/1000);
+    document.getElementById('time').textContent = Math.max(0,timeLeft);
+    if(timeLeft <= 0 || !playing){ clearInterval(iv); if(playing) endGame(); }
+  }, 250);
+}
+function endGame(){
+  playing = false;
+  const m = document.getElementById('msg');
+  m.style.display = 'flex';
+  m.innerHTML = '<h1>⭐ ' + score + ' POINTS</h1><p>' + (score >= 100 ? 'Star champion! 🌟' : 'Nice catching — play again?') + '</p><button onclick="startGame()">▶ Play again</button><p>Built from one prompt on make.fun</p>';
+}
+function spawn(){
+  const star = Math.random() < 0.7;
+  items.push({x: 30+Math.random()*(c.width-60), y: -30, vy: 3+Math.random()*3+score*0.02, r: star?16:20, star});
+}
+addEventListener('keydown', e=>{
+  if(e.key==='ArrowLeft') basket.x = Math.max(basket.w/2, basket.x-40);
+  if(e.key==='ArrowRight') basket.x = Math.min(c.width-basket.w/2, basket.x+40);
+  if(e.key==='Enter' && !playing) startGame();
+});
+addEventListener('mousemove', e=> basket.x = e.clientX);
+addEventListener('touchmove', e=> basket.x = e.touches[0].clientX, {passive:true});
+function drawStar(x,y,r){
+  ctx.fillStyle = '#ffd166'; ctx.beginPath();
+  for(let i=0;i<5;i++){ const a=-Math.PI/2+i*2*Math.PI/5, a2=a+Math.PI/5;
+    ctx.lineTo(x+Math.cos(a)*r, y+Math.sin(a)*r); ctx.lineTo(x+Math.cos(a2)*r*0.45, y+Math.sin(a2)*r*0.45); }
+  ctx.closePath(); ctx.fill();
+}
+function frame(ts){
+  requestAnimationFrame(frame);
+  ctx.fillStyle = '#0b1026'; ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillStyle = 'rgba(255,255,255,.15)';
+  for(let i=0;i<60;i++){ const x=(i*97)%c.width, y=(i*57)%c.height; ctx.fillRect(x,y,2,2); }
+  if(playing){
+    spawnT += 1; if(spawnT > 28){ spawnT = 0; spawn(); }
+    items.forEach(it=>{ it.y += it.vy; });
+    items = items.filter(it=>{
+      const by = c.height-70;
+      if(it.y > by-10 && it.y < by+30 && Math.abs(it.x-basket.x) < basket.w/2){
+        if(it.star){ score += 10; } else { lives -= 1; document.getElementById('lives').textContent = Math.max(0,lives); if(lives<=0) endGame(); }
+        document.getElementById('score').textContent = score;
+        return false;
+      }
+      return it.y < c.height+30;
+    });
+  }
+  items.forEach(it=>{
+    if(it.star) drawStar(it.x, it.y, it.r);
+    else { ctx.fillStyle = '#8d99ae'; ctx.beginPath(); ctx.arc(it.x, it.y, it.r, 0, 7); ctx.fill();
+      ctx.fillStyle='#fff'; ctx.font='14px sans-serif'; ctx.fillText('🪨', it.x-8, it.y+5); }
+  });
+  ctx.fillStyle = '#c41c83'; ctx.beginPath(); ctx.roundRect(basket.x-basket.w/2, c.height-70, basket.w, 22, 10); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign='center'; ctx.fillText('CATCH!', basket.x, c.height-55);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
